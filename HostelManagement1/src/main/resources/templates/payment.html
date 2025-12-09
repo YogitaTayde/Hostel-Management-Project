@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Hostel Management Payment</title>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        label { display: block; margin-top: 10px; }
+        input { padding: 5px; margin-bottom: 10px; width: 200px; }
+        button { padding: 10px 20px; background-color: #3399cc; color: white; border: none; cursor: pointer; }
+        button:hover { background-color: #287bb5; }
+    </style>
+</head>
+<body>
+
+<h2>Pay Using Razorpay</h2>
+
+<label>Enter Amount (INR):</label>
+<input id="amount" type="number" value="100" />
+
+<label>Enter Bed ID:</label>
+<input id="bedId" type="number" value="1" />
+
+<br>
+<button onclick="createOrder()">Pay Now</button>
+
+<script>
+    async function createOrder() {
+        let amount = document.getElementById("amount").value;
+        let bedId = document.getElementById("bedId").value;
+
+        try {
+            // STEP 1: Create order in backend
+            let response = await fetch(`http://localhost:8080/api/payment/create-order?amount=${amount}&bedId=${bedId}`, {
+                method: "POST"
+            });
+
+            if (!response.ok) {
+                const text = await response.text();
+                throw new Error("Server Error: " + text);
+            }
+
+            let order = await response.json();
+
+            // STEP 2: Open Razorpay checkout
+            let options = {
+                key: order.key,
+                amount: order.amount * 100, // paise
+                currency: order.currency,
+                name: "Hostel Management System",
+                description: "Room Payment",
+                order_id: order.orderId,
+
+                handler: async function (response) {
+                    alert("Payment Successful!");
+
+                    // STEP 3: Send payment details to backend
+                    let paymentData = {
+                        razorpayOrderId: response.razorpay_order_id,
+                        razorpayPaymentId: response.razorpay_payment_id,
+                        razorpaySignature: response.razorpay_signature,
+                        method: "online",
+                        status: "PAID",
+                        bedId: bedId
+                    };
+
+                    try {
+                        let saveResponse = await fetch("http://localhost:8080/api/payment/save", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify(paymentData)
+                        });
+
+                        let saveText = await saveResponse.text();
+                        alert("Backend Response: " + saveText);
+
+                    } catch (err) {
+                        alert("Error saving payment: " + err);
+                    }
+                },
+
+                theme: { color: "#3399cc" }
+            };
+
+            let rzp = new Razorpay(options);
+            rzp.open();
+
+        } catch (err) {
+            alert("Error creating order: " + err);
+        }
+    }
+</script>
+
+</body>
+</html>
+
